@@ -320,27 +320,40 @@ let ctx_after_end   = (chunk.lines[1] + context_lines).min(lines.len());
 
 ---
 
-## 한계 — 아직 엉성한 부분
+## 한계
 
-솔직히 엉성한 데가 많습니다.
+### (A) 의도된 트레이드오프 — 다른 선택지는 더 큰 손실
 
-**(1) 두 sidecar 사이의 파이프라인이 없습니다.**
-현재는 rawq 와 crg 가 병렬로 돌고 결과가 따로 ContextPack 에 들어갑니다. "rawq 로 관련 파일 찾고 → 그 파일들에 대해 crg impact 돌려 blast radius 같이 보여주기" 같은 조합이 이상적인데, 지금은 없습니다. 에이전트가 두 섹션을 따로 읽고 머릿속에서 조합해야 합니다. (잘 못합니다. 제 경험상.)
+**sidecar 를 별도 subprocess 로 띄우는 비용.**
+rawq / crg 를 tunaFlow 프로세스 안에 라이브러리로 링크하지 않고 외부 바이너리로 부르기 때문에, spawn 오버헤드와 JSON 직렬화 비용이 매 호출마다 붙습니다. 대신 얻는 건 언어 독립(rawq=Rust, crg=Python)과 런타임 격리 — sidecar 가 터져도 tunaFlow 본체는 살고, upstream 이 자체 릴리스 주기로 움직여도 우리가 맞출 필요가 없습니다. 통합 런타임으로 묶었다면 이 격리가 사라집니다.
 
-**(2) Staleness 지표가 없습니다.**
-rawq 인덱스가 언제 마지막으로 빌드됐는지, 현재 파일 대비 얼마나 낡았는지를 ContextPack 섹션이 에이전트에게 알려주지 않습니다. "index built 5 min ago, 3 files changed since" 같은 메타가 없어서, 에이전트는 rawq 결과를 100% 신뢰하다 틀린 줄 번호를 참조하는 경우가 있습니다. 위의 OOB 패치가 정확히 그 증상입니다.
+**하이브리드 검색 조합을 tunaFlow 에서 다시 구현하지 않음.**
+semantic + BM25 의 RRF 결합은 rawq 내부에서 이미 합니다. tunaFlow 는 `--rrf-weight`, `--text-weight` 같은 플래그만 상황에 맞춰 넘깁니다. "우리가 직접 두 인덱스를 받아서 랭킹을 다시 짜면 더 정밀할 수도 있다" 는 유혹이 있었지만, 그러면 rawq 의 개선을 우리가 따라 잡아야 합니다. 위임을 택했습니다.
 
-**(3) CRG 는 언어 지원이 좁습니다.**
-tree-sitter grammar 가 있어도 심볼 해석이 헐거운 언어가 있습니다. tunaFlow 가 지원해야 하는 프로젝트가 다양해질수록 이 구멍이 커집니다.
+**Lite 트랙에서 crg 를 번들하지 않음.**
+PyInstaller 로 묶인 crg 바이너리가 커서 Lite 트랙에 넣으면 "가벼움" 의미가 사라집니다. 대신 Lite 사용자는 PATH 에서 crg 를 찾아야 하는 onboarding 비용을 집니다. 의도한 분기입니다.
 
-**(4) rawq upstream PR 을 안 냈습니다.**
-OOB clamp 패치를 upstream 에 올려야 하는데 아직 안 올렸습니다. 제가요. (자조.) `_research/_util/rawq` 와 `tunaDish/vendor/rawq` 에 같은 패치를 중복 유지 중이고, 다음 upstream 릴리즈 merge 에서 충돌이 날 겁니다.
+### (B) 해결 예정 / 로드맵 있음
 
-**(5) 한국어 검색 품질은 아직 임시변통입니다.**
-`rrf_weight = 0.9` 로 semantic 편향시키는 건 "BM25 토크나이저가 한국어에서 약하니까 어쩔 수 없다" 는 회피입니다. 진짜 해결은 rawq 쪽에 한국어 토크나이저(mecab/khaiii) 를 붙이거나, embedding 쿼리 전처리에서 영어로 번역하는 겁니다. 둘 다 안 했습니다.
+**두 sidecar 사이의 파이프라인이 약합니다.**
+현재는 rawq 와 crg 가 병렬로 돌고 결과가 따로 ContextPack 에 들어갑니다. "rawq 로 관련 파일 찾고 → 그 파일들에 대해 crg impact 돌려 blast radius 같이 보여주기" 같은 조합이 이상적인데, 지금은 없습니다. 에이전트가 두 섹션을 따로 읽고 머릿속에서 조합해야 합니다. 이 작업은 `docs/plans/sidecarPipelinePlan_2026-04-24.md` 로 따로 정리했습니다 (예정).
 
-**(6) 정량 품질 지표가 없습니다.**
-rawq top-K precision, crg impact recall 같은 eval 세트가 있어야 튜닝 근거가 생깁니다. 현재는 없습니다.
+**rawq OOB clamp 패치 upstream PR.**
+`enrich_content` 의 line slice panic 을 고친 로컬 패치를 upstream 에 반영해야 `_research/_util/rawq` 중복 유지와 merge 충돌 부담이 사라집니다. 그리고 이 글을 쓴 뒤에 upstream PR 을 냈습니다 (PR #11 — https://github.com/auyelbekov/rawq/pull/11). 머지 여부는 upstream 판단입니다.
+
+**Staleness 지표 도입.**
+rawq 인덱스가 언제 빌드됐는지, 현재 파일 대비 얼마나 낡았는지를 ContextPack 섹션이 에이전트에게 알려주지 않습니다. "index built 5 min ago, 3 files changed since" 같은 메타가 있어야 에이전트가 결과 신뢰도를 스스로 깎을 수 있습니다. 위의 OOB 패치 증상이 정확히 이 지표 부재의 귀결입니다. 후속 개선 대상.
+
+**CRG 언어 지원 확장.**
+tree-sitter grammar 가 있어도 심볼 해석이 헐거운 언어가 있습니다. tunaFlow 가 지원해야 하는 스택이 늘어날수록 이 구멍이 커집니다. upstream crg 의 grammar 커버리지와 같이 갑니다.
+
+### (C) 아직 못 푼 것
+
+**정량 품질 지표가 없습니다.**
+rawq top-K precision, crg impact recall 같은 eval 세트가 있어야 튜닝 근거가 생깁니다. 현재 "한국어 쿼리가 쓸만해졌다" 는 전부 체감이고, `rrf_weight = 0.9` 같은 값도 여러 번 바꿔 보고 고른 수치입니다. 이 상태로는 회귀를 탐지할 방법이 없습니다.
+
+**한국어 검색은 임시변통입니다.**
+`rrf_weight = 0.9` 로 semantic 편향시키는 건 "BM25 토크나이저가 한국어에서 약하니까 어쩔 수 없다" 는 회피입니다. 하드코딩된 분기입니다. 진짜 해결은 rawq 쪽에 한국어 토크나이저(mecab/khaiii 등) 를 붙이거나, embedding 쿼리 전처리에서 영어로 번역하는 겁니다. 둘 다 지금은 안 합니다. (A) 와 다르게 "다른 선택지의 손실이 더 크다" 가 아니라, **단순히 아직 못 만든 것**입니다.
 
 ---
 

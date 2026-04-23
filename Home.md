@@ -4,6 +4,14 @@ tunaFlow 를 만들면서 [Claude Opus](https://www.anthropic.com/claude) 가 �
 
 이 프로젝트는 **100% AI-authored codebase** 입니다. 코드는 Claude Code / Codex / Gemini 가 썼고, 사람은 아키텍처와 방향만 결정했습니다. 그 과정을 사용자와의 티키타카로 풀어낸 것이 이 시리즈입니다.
 
+> **이 Wiki 는 제품 소개서가 아니라 개발 기록입니다.** 각 편의 **"한계"** 섹션에 항목이 많은데, 성격은 세 가지가 섞여 있습니다:
+>
+> - (a) **의도된 트레이드오프** — CLI subprocess 관찰 제한, N×R 토큰 비용처럼 다른 선택지를 택하면 더 큰 손실이 나는 항목
+> - (b) **해결 예정 (로드맵 있음)** — 메타에이전트 Phase 1-A/B, Fresh Session Rework, Windows 빌드 등
+> - (c) **아직 못 푼 것** — 결과 문서 품질 들쭉날쭉, 마커 잔존 재발 등
+>
+> 7/8/9 편은 이 세 분류를 섹션 안에서 명시적으로 라벨링했습니다. 나머지는 흐름 속에 섞여 있으니 감안해 읽어주세요. 사용자 관점의 완성도 평가가 궁금하시면 [README](https://github.com/hang-in/tunaFlow) 의 Known Constraints 섹션을 참고하세요 — 이건 요약본입니다.
+
 > 프로젝트 소개 / 설치: **[README](https://github.com/hang-in/tunaFlow)**
 > 저장소: https://github.com/hang-in/tunaFlow
 
